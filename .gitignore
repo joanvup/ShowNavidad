@@ -1,0 +1,43 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+
+# --- Entornos Virtuales ---
+# Ignorar la carpeta donde instalaste las librerías
+venv/
+env/
+.venv/
+
+# --- Base de Datos (Flask & SQLite) ---
+# Ignorar la base de datos local y la carpeta de instancia
+instance/
+*.db
+*.sqlite3
+
+# --- Visual Studio Code ---
+# Ignorar configuraciones locales del editor
+.vscode/
+*.code-workspace
+
+# --- Logs y Errores ---
+*.log
+
+# --- Archivos Generados (Reportes de prueba) ---
+# Evitar subir reportes generados localmente
+*.pdf
+*.xlsx
+*.csv
+
+# --- Sistema Operativo ---
+.DS_Store
+Thumbs.db
+
+# --- Producción / Despliegue ---
+# Archivos temporales de Gunicorn/Nginx
+*.sock
+*.pid
+
+# --- Otros ---
+# Si creaste un archivo .env con secretos, ignóralo también
+.env

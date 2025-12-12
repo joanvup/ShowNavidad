@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="px-4 py-6 sm:px-0">
+    <div class="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
+        <div>
+            <h2 class="text-2xl font-bold text-gray-800">Reporte: {{ config.event_name }}</h2>
+            <p class="text-sm text-gray-500">Historial completo de transacciones.</p>
+        </div>
+
+        <!-- Botones de Exportación -->
+        <div class="flex gap-3">
+            <a href="{{ url_for('export_report', file_type='excel') }}"
+                class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded shadow flex items-center gap-2 transition">
+                <i class="ph ph-microsoft-excel-logo text-xl"></i> Exportar Excel
+            </a>
+            <a href="{{ url_for('export_report', file_type='pdf') }}"
+                class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded shadow flex items-center gap-2 transition">
+                <i class="ph ph-file-pdf text-xl"></i> Exportar PDF
+            </a>
+        </div>
+    </div>
+
+    <!-- Tabla de Reportes -->
+    <div class="bg-white shadow overflow-hidden rounded-lg">
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200">
+                <thead class="bg-gray-50">
+                    <tr>
+                        <th class="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Boleta
+                        </th>
+                        <th class="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Familia
+                            / Cliente</th>
+                        <th class="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">
+                            Vendedor</th>
+                        <th class="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Fecha
+                        </th>
+                        <th class="px-6 py-3 text-right text-xs font-bold text-gray-500 uppercase tracking-wider">Valor
+                        </th>
+                    </tr>
+                </thead>
+                <tbody class="bg-white divide-y divide-gray-200">
+                    {% for sale, user in sales %}
+                    <tr class="hover:bg-gray-50 transition">
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <span class="bg-emerald-100 text-emerald-800 text-xs font-bold px-2 py-1 rounded-full">#{{
+                                sale.ticket_number }}</span>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                            {{ sale.family_name }}
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            <div class="flex items-center gap-2">
+                                <div class="bg-gray-200 p-1 rounded-full">
+                                    <i class="ph ph-user"></i>
+                                </div>
+                                {{ user.username }}
+                            </div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            {{ sale.sale_date.strftime('%d/%m/%Y %H:%M') }}
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-bold text-gray-800">
+                            ${{ "{:,.0f}".format(sale.price_at_sale) }}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="5" class="px-6 py-10 text-center text-gray-500 italic">
+                            No hay ventas registradas aún.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Footer con Totales -->
+        <div class="bg-gray-50 px-6 py-4 border-t border-gray-200 flex justify-end">
+            <div class="text-right">
+                <span class="text-sm text-gray-500 mr-2">Total Recaudado:</span>
+                <span class="text-xl font-bold text-emerald-600">
+                    ${{ "{:,.0f}".format(sales | sum(attribute='Sale.price_at_sale')) }}
+                </span>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

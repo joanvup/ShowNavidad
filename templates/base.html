@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Show de Navidad</title>
+    <!-- Tailwind CSS (Diseño) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Alpine.js (Interactividad ligera) -->
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.13.3/dist/cdn.min.js"></script>
+    <!-- Iconos (Phosphor Icons - similar al diseño adjunto) -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <style>
+        [x-cloak] {
+            display: none !important;
+        }
+    </style>
+    <!-- PWA Meta Tags -->
+    <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+    <meta name="theme-color" content="#059669">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon.png') }}">
+</head>
+
+<body class="bg-gray-50 text-gray-800 font-sans antialiased">
+
+    <!-- Navegación (Solo visible si hay usuario logueado) -->
+    {% if current_user.is_authenticated %}
+    <nav class="bg-white border-b border-gray-200 fixed w-full z-30 top-0" x-data="{ open: false }">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16">
+                <div class="flex">
+                    <div class="flex-shrink-0 flex items-center gap-2">
+                        <div class="bg-emerald-600 text-white p-1 rounded">
+                            <i class="ph ph-tree text-xl"></i>
+                        </div>
+                        <span class="font-bold text-lg tracking-tight text-gray-900">Show Navidad</span>
+                    </div>
+                    <!-- Menu Desktop -->
+                    <div class="hidden sm:ml-6 sm:flex sm:space-x-8">
+                        <a href="{{ url_for('dashboard') }}"
+                            class="border-transparent text-gray-500 hover:border-emerald-500 hover:text-gray-700 inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium">
+                            Dashboard
+                        </a>
+                        <a href="{{ url_for('reports') }}"
+                            class="border-transparent text-gray-500 hover:border-emerald-500 hover:text-gray-700 inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium">
+                            Reportes
+                        </a>
+                        {% if current_user.role == 'admin' %}
+                        <a href="{{ url_for('manage_users') }}"
+                            class="border-transparent text-gray-500 hover:border-emerald-500 hover:text-gray-700 inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium">
+                            Usuarios
+                        </a>
+                        <a href="{{ url_for('settings') }}"
+                            class="border-transparent text-gray-500 hover:border-emerald-500 hover:text-gray-700 inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium">
+                            Configuración
+                        </a>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="hidden sm:ml-6 sm:flex sm:items-center">
+                    <span class="text-sm mr-4 text-gray-500">Hola, <b>{{ current_user.username }}</b> ({{
+                        current_user.role }})</span>
+                    <a href="{{ url_for('logout') }}" class="text-sm text-red-600 hover:text-red-800">Salir</a>
+                </div>
+
+                <!-- Botón Menu Móvil -->
+                <div class="-mr-2 flex items-center sm:hidden">
+                    <button @click="open = !open"
+                        class="inline-flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100 focus:outline-none">
+                        <i class="ph ph-list text-2xl"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Menu Móvil -->
+        <div class="sm:hidden" x-show="open" x-cloak>
+            <div class="pt-2 pb-3 space-y-1">
+                <a href="{{ url_for('dashboard') }}"
+                    class="bg-emerald-50 border-emerald-500 text-emerald-700 block pl-3 pr-4 py-2 border-l-4 text-base font-medium">Dashboard</a>
+                <a href="{{ url_for('reports') }}"
+                    class="border-transparent text-gray-500 hover:bg-gray-50 hover:border-gray-300 hover:text-gray-700 block pl-3 pr-4 py-2 border-l-4 text-base font-medium">
+                    Reportes
+                </a>
+                {% if current_user.role == 'admin' %}
+                <a href="{{ url_for('manage_users') }}"
+                    class="border-transparent text-gray-500 hover:bg-gray-50 hover:border-gray-300 hover:text-gray-700 block pl-3 pr-4 py-2 border-l-4 text-base font-medium">Usuarios</a>
+                <a href="{{ url_for('settings') }}"
+                    class="border-transparent text-gray-500 hover:bg-gray-50 hover:border-gray-300 hover:text-gray-700 block pl-3 pr-4 py-2 border-l-4 text-base font-medium">Configuración</a>
+                {% endif %}
+                <a href="{{ url_for('logout') }}"
+                    class="border-transparent text-red-500 hover:bg-gray-50 block pl-3 pr-4 py-2 border-l-4 text-base font-medium">Cerrar
+                    Sesión</a>
+            </div>
+        </div>
+    </nav>
+    {% endif %}
+
+    <!-- Contenedor Principal -->
+    <main class="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8 mt-16">
+        <!-- Mensajes Flash (Errores/Confirmaciones) -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="mb-4 px-4 sm:px-0">
+            {% for category, message in messages %}
+            <div class="p-4 mb-2 rounded text-white {{ 'bg-red-500' if category == 'error' else 'bg-emerald-500' }}">
+                {{ message }}
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+    </main>
+    <!-- Registro del Service Worker para PWA -->
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register("{{ url_for('static', filename='sw.js') }}")
+                    .then(reg => console.log('SW registrado:', reg))
+                    .catch(err => console.log('Error SW:', err));
+            });
+        }
+    </script>
+</body>
+
+</html>
