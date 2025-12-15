@@ -1,5 +1,5 @@
 // Nombre del cache
-const CACHE_NAME = 'navidad-app-v1';
+const CACHE_NAME = 'navidad-app-v2';
 
 // Evento de Instalación
 self.addEventListener('install', (event) => {

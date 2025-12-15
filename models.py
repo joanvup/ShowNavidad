@@ -38,3 +38,5 @@ class Sale(db.Model):
     sale_date = db.Column(db.DateTime, default=datetime.now)
     sold_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False) # ID del vendedor
     price_at_sale = db.Column(db.Float, nullable=False) # Precio al momento de venta
+    # NUEVO CAMPO: Identifica si es regalo (True) o venta (False)
+    is_gift = db.Column(db.Boolean, default=False)
