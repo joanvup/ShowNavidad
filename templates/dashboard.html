@@ -7,8 +7,9 @@
     showModal: false, 
     showReverseModal: false, 
     showDetailModal: false,
-    saleType: 'sale',    // 'sale' o 'gift' (Para procesar nuevas)
-    detailView: 'sales', // 'sales' o 'gifts' (Para ver el detalle en el modal)
+    saleType: 'sale',
+    detailView: 'sales', 
+    paymentMethod: 'contado', // NUEVO: Controla el radio button
 
     toggleSale(num) {
         if (this.selected.includes(num)) {
@@ -26,6 +27,7 @@
     },
     openSaleModal(type) {
         this.saleType = type;
+        this.paymentMethod = 'contado'; // Resetear a contado por defecto
         this.showModal = true;
     },
     openDetailModal(type) {
@@ -44,28 +46,33 @@
         </h2>
         
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <!-- Card: Vendidas -->
+            <!-- Vendidas -->
             <div class="bg-white rounded-lg p-4 shadow border-l-4 border-emerald-500">
                 <p class="text-xs font-bold text-gray-400 uppercase">Vendidas</p>
                 <p class="text-2xl font-bold text-gray-800">{{ sold_count }}</p>
                 <div class="text-xs text-gray-400 mt-1">Generan ingresos</div>
             </div>
 
-            <!-- Card: Obsequiadas (CLICKABLE) -->
+            <!-- Obsequiadas -->
             <div @click="openDetailModal('gifts')" class="bg-white rounded-lg p-4 shadow border-l-4 border-purple-500 cursor-pointer hover:bg-purple-50 transition group">
                 <p class="text-xs font-bold text-gray-400 uppercase text-purple-600 group-hover:text-purple-800">Obsequiadas (Ver)</p>
                 <p class="text-2xl font-bold text-purple-700">{{ gift_count }}</p>
                 <div class="text-xs text-purple-400 mt-1 underline">Ver detalle</div>
             </div>
 
-            <!-- Card: Recaudo (CLICKABLE) -->
-            <div @click="openDetailModal('sales')" class="bg-white rounded-lg p-4 shadow border-l-4 border-blue-500 cursor-pointer hover:bg-blue-50 transition group">
-                <p class="text-xs font-bold text-gray-400 uppercase group-hover:text-blue-600">Recaudo Total (Ver)</p>
-                <p class="text-2xl font-bold text-gray-800">${{ "{:,.0f}".format(total_revenue) }}</p>
-                <div class="text-xs text-blue-400 mt-1 underline">Ver detalle</div>
+            <!-- Recaudo Total (CON DESGLOSE) -->
+            <div @click="openDetailModal('sales')" class="bg-white rounded-lg p-4 shadow border-l-4 border-blue-500 cursor-pointer hover:bg-blue-50 transition group relative overflow-hidden">
+                <p class="text-xs font-bold text-gray-400 uppercase group-hover:text-blue-600">Recaudo Total</p>
+                <p class="text-2xl font-bold text-gray-800 mb-1">${{ "{:,.0f}".format(total_revenue) }}</p>
+                
+                <!-- Desglose Contado/Crédito -->
+                <div class="flex gap-2 text-[10px] font-bold border-t pt-1 border-gray-100">
+                    <span class="text-green-600">💵 ${{ "{:,.0f}".format(revenue_cash) }}</span>
+                    <span class="text-orange-500">💳 ${{ "{:,.0f}".format(revenue_credit) }}</span>
+                </div>
             </div>
 
-            <!-- Card: Ocupación -->
+            <!-- Ocupación -->
             <div class="bg-white rounded-lg p-4 shadow flex flex-col justify-center">
                 <div class="flex justify-between text-xs text-gray-500 mb-1">
                     <span>Ocupación</span>
@@ -79,7 +86,7 @@
         </div>
     </div>
 
-    <!-- 2. Barra de Acción (Botones) -->
+    <!-- 2. Barra de Acción -->
     <div x-show="countSale() > 0" 
          class="fixed bottom-0 left-0 w-full bg-white border-t border-emerald-200 shadow-[0_-5px_15px_rgba(0,0,0,0.1)] z-40 p-4"
          x-transition:enter="translate-y-full" x-transition:enter-end="translate-y-0"
@@ -99,7 +106,7 @@
         </div>
     </div>
 
-    <!-- Barra Reverso (Admin) -->
+    <!-- Barra Reverso -->
     <div x-show="countReverse() > 0" class="fixed bottom-0 left-0 w-full bg-red-50 border-t border-red-200 shadow-[0_-5px_15px_rgba(0,0,0,0.1)] z-50 p-4" x-transition:enter="translate-y-full" x-transition:enter-end="translate-y-0" style="display: none;">
         <div class="max-w-7xl mx-auto flex justify-between items-center">
             <div class="text-red-800 font-medium flex items-center gap-2">
@@ -204,9 +211,25 @@
                                         Vas a <span x-text="saleType === 'gift' ? 'obsequiar' : 'vender'"></span> 
                                         <span class="font-bold text-gray-800" x-text="countSale()"></span> manillas.
                                     </p>
+
+                                    <!-- SELECTOR DE PAGO (SOLO SI ES VENTA) -->
+                                    <div x-show="saleType === 'sale'" class="mt-4 p-3 bg-gray-50 rounded border border-gray-200">
+                                        <label class="block text-xs font-bold text-gray-500 uppercase mb-2">Forma de Pago</label>
+                                        <div class="flex gap-4">
+                                            <label class="flex items-center gap-2 cursor-pointer">
+                                                <input type="radio" name="payment_type" value="contado" x-model="paymentMethod" class="text-emerald-600 focus:ring-emerald-500">
+                                                <span class="text-sm font-medium text-gray-800">Contado / Efectivo</span>
+                                            </label>
+                                            <label class="flex items-center gap-2 cursor-pointer">
+                                                <input type="radio" name="payment_type" value="credito" x-model="paymentMethod" class="text-emerald-600 focus:ring-emerald-500">
+                                                <span class="text-sm font-medium text-gray-800">Crédito</span>
+                                            </label>
+                                        </div>
+                                    </div>
+
                                     <div class="mt-4">
-                                        <label class="block text-sm font-medium text-gray-700">Nombre</label>
-                                        <input type="text" name="family_name" required class="mt-1 block w-full border-gray-300 rounded-md shadow-sm p-2 border">
+                                        <label class="block text-sm font-medium text-gray-700">Nombre de la Familia / Cliente</label>
+                                        <input type="text" name="family_name" required class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-emerald-500 focus:border-emerald-500 p-2 border">
                                     </div>
                                 </div>
                             </div>
@@ -240,7 +263,7 @@
                             </div>
                             <div class="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left w-full">
                                 <h3 class="text-lg leading-6 font-medium text-gray-900">¿Reversar?</h3>
-                                <p class="text-sm text-gray-500 mt-2">Eliminarás <span class="font-bold" x-text="countReverse()"></span> registros. Se actualizará el recaudo.</p>
+                                <p class="text-sm text-gray-500 mt-2">Eliminarás <span class="font-bold" x-text="countReverse()"></span> registros.</p>
                             </div>
                         </div>
                     </div>
@@ -253,14 +276,13 @@
         </div>
     </div>
 
-    <!-- C) MODAL DETALLE (CORREGIDO Y MEJORADO) -->
+    <!-- C) MODAL DETALLE (ACTUALIZADO CON PAGO) -->
     <div x-show="showDetailModal" class="fixed inset-0 z-50 overflow-y-auto" style="display: none;">
         <div class="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
             <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" @click="showDetailModal = false"></div>
             <div class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-4xl sm:w-full">
                 <div class="bg-white px-4 pt-5 pb-4 sm:p-6">
                     <div class="flex justify-between items-center mb-4 border-b pb-2">
-                        <!-- Título Dinámico -->
                         <h3 class="text-lg leading-6 font-bold text-gray-900" 
                             x-text="detailView === 'gifts' ? 'Detalle de Obsequios' : 'Detalle de Ventas (Ingresos)'">
                         </h3>
@@ -274,20 +296,30 @@
                             <thead class="bg-gray-50 sticky top-0">
                                 <tr>
                                     <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Boleta</th>
-                                    <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Familia / Beneficiario</th>
+                                    <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Familia</th>
+                                    <!-- Nueva Columna Pago (Solo visible en Ventas) -->
+                                    <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase" x-show="detailView === 'sales'">Pago</th>
                                     <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase" x-show="detailView === 'sales'">Precio</th>
                                     <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Fecha</th>
                                 </tr>
                             </thead>
                             <tbody class="bg-white divide-y divide-gray-200 text-sm">
                                 {% for sale in all_sales %}
-                                <!-- Filtramos usando x-show: Mostramos si (View es 'gifts' Y es regalo) O (View es 'sales' Y NO es regalo) -->
                                 <tr x-show="(detailView === 'gifts' && '{{ sale.is_gift }}' == 'True') || (detailView === 'sales' && '{{ sale.is_gift }}' == 'False')">
                                     <td class="px-4 py-2 whitespace-nowrap font-bold" 
                                         :class="detailView === 'gifts' ? 'text-purple-600' : 'text-emerald-600'">
                                         #{{ sale.ticket_number }}
                                     </td>
                                     <td class="px-4 py-2">{{ sale.family_name }}</td>
+                                    
+                                    <!-- Columna Pago -->
+                                    <td class="px-4 py-2 whitespace-nowrap" x-show="detailView === 'sales'">
+                                        <span class="px-2 py-1 text-xs font-bold rounded"
+                                              :class="'{{ sale.payment_type }}' == 'contado' ? 'bg-green-100 text-green-800' : 'bg-orange-100 text-orange-800'">
+                                            {{ sale.payment_type|upper }}
+                                        </span>
+                                    </td>
+
                                     <td class="px-4 py-2 whitespace-nowrap text-gray-600 font-medium" x-show="detailView === 'sales'">
                                         ${{ "{:,.0f}".format(sale.price_at_sale) }}
                                     </td>

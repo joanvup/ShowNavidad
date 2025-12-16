@@ -7,27 +7,34 @@
             <h2 class="text-2xl font-bold text-gray-800">Reporte: {{ config.event_name }}</h2>
             <p class="text-sm text-gray-500">Historial completo de transacciones.</p>
         </div>
-        
+
         <!-- Botones de Exportación -->
         <div class="flex gap-2">
             <div class="relative group">
                 <button class="bg-green-600 text-white px-4 py-2 rounded shadow flex items-center gap-2">
                     <i class="ph ph-microsoft-excel-logo"></i> Excel
                 </button>
-                <div class="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg hidden group-hover:block z-50 border">
-                    <a href="{{ url_for('export_report', file_type='excel', mode='all') }}" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Todo</a>
-                    <a href="{{ url_for('export_report', file_type='excel', mode='sales') }}" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Solo Ventas</a>
-                    <a href="{{ url_for('export_report', file_type='excel', mode='gifts') }}" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Solo Obsequios</a>
+                <div
+                    class="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg hidden group-hover:block z-50 border">
+                    <a href="{{ url_for('export_report', file_type='excel', mode='all') }}"
+                        class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Todo</a>
+                    <a href="{{ url_for('export_report', file_type='excel', mode='sales') }}"
+                        class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Solo Ventas</a>
+                    <a href="{{ url_for('export_report', file_type='excel', mode='gifts') }}"
+                        class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Solo Obsequios</a>
                 </div>
             </div>
-            
-             <div class="relative group">
+
+            <div class="relative group">
                 <button class="bg-red-600 text-white px-4 py-2 rounded shadow flex items-center gap-2">
                     <i class="ph ph-file-pdf"></i> PDF
                 </button>
-                <div class="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg hidden group-hover:block z-50 border">
-                    <a href="{{ url_for('export_report', file_type='pdf', mode='all') }}" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Todo</a>
-                    <a href="{{ url_for('export_report', file_type='pdf', mode='gifts') }}" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Solo Obsequios</a>
+                <div
+                    class="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg hidden group-hover:block z-50 border">
+                    <a href="{{ url_for('export_report', file_type='pdf', mode='all') }}"
+                        class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Todo</a>
+                    <a href="{{ url_for('export_report', file_type='pdf', mode='gifts') }}"
+                        class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Solo Obsequios</a>
                 </div>
             </div>
         </div>
@@ -35,9 +42,15 @@
 
     <!-- Pestañas de Filtro -->
     <div class="flex border-b border-gray-200 mb-4">
-        <button @click="currentTab = 'all'" :class="currentTab === 'all' ? 'border-emerald-500 text-emerald-600' : 'border-transparent text-gray-500 hover:text-gray-700'" class="py-2 px-4 border-b-2 font-medium text-sm">Todo</button>
-        <button @click="currentTab = 'sales'" :class="currentTab === 'sales' ? 'border-emerald-500 text-emerald-600' : 'border-transparent text-gray-500 hover:text-gray-700'" class="py-2 px-4 border-b-2 font-medium text-sm">Ventas</button>
-        <button @click="currentTab = 'gifts'" :class="currentTab === 'gifts' ? 'border-purple-500 text-purple-600' : 'border-transparent text-gray-500 hover:text-gray-700'" class="py-2 px-4 border-b-2 font-medium text-sm">Obsequios</button>
+        <button @click="currentTab = 'all'"
+            :class="currentTab === 'all' ? 'border-emerald-500 text-emerald-600' : 'border-transparent text-gray-500 hover:text-gray-700'"
+            class="py-2 px-4 border-b-2 font-medium text-sm">Todo</button>
+        <button @click="currentTab = 'sales'"
+            :class="currentTab === 'sales' ? 'border-emerald-500 text-emerald-600' : 'border-transparent text-gray-500 hover:text-gray-700'"
+            class="py-2 px-4 border-b-2 font-medium text-sm">Ventas</button>
+        <button @click="currentTab = 'gifts'"
+            :class="currentTab === 'gifts' ? 'border-purple-500 text-purple-600' : 'border-transparent text-gray-500 hover:text-gray-700'"
+            class="py-2 px-4 border-b-2 font-medium text-sm">Obsequios</button>
     </div>
 
     <!-- Tabla -->
@@ -47,6 +60,7 @@
                 <thead class="bg-gray-50">
                     <tr>
                         <th class="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase">Tipo</th>
+                        <th class="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase">Pago</th>
                         <th class="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase">Boleta</th>
                         <th class="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase">Familia</th>
                         <th class="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase">Vendedor</th>
@@ -56,25 +70,76 @@
                 </thead>
                 <tbody class="bg-white divide-y divide-gray-200">
                     {% for sale, user in sales %}
-                    <tr x-show="(currentTab === 'all') || (currentTab === 'sales' && '{{ sale.is_gift }}' == 'False') || (currentTab === 'gifts' && '{{ sale.is_gift }}' == 'True')">
+                    <tr
+                        x-show="(currentTab === 'all') || (currentTab === 'sales' && '{{ sale.is_gift }}' == 'False') || (currentTab === 'gifts' && '{{ sale.is_gift }}' == 'True')">
                         <td class="px-6 py-4 whitespace-nowrap">
                             {% if sale.is_gift %}
-                            <span class="bg-purple-100 text-purple-800 text-xs font-bold px-2 py-1 rounded">OBSEQUIO</span>
+                            <span
+                                class="bg-purple-100 text-purple-800 text-xs font-bold px-2 py-1 rounded">OBSEQUIO</span>
                             {% else %}
                             <span class="bg-gray-100 text-gray-800 text-xs font-bold px-2 py-1 rounded">VENTA</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            {% if not sale.is_gift %}
+                            <span
+                                class="px-2 py-1 text-xs font-bold rounded {{ 'bg-green-100 text-green-800' if sale.payment_type == 'contado' else 'bg-orange-100 text-orange-800' }}">
+                                {{ sale.payment_type|upper }}
+                            </span>
+                            {% else %}
+                            <span class="text-xs text-gray-400">-</span>
                             {% endif %}
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap font-bold text-gray-700">#{{ sale.ticket_number }}</td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ sale.family_name }}</td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ user.username }}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ sale.sale_date.strftime('%d/%m %H:%M') }}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-bold {{ 'text-gray-400' if sale.is_gift else 'text-gray-800' }}">
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ sale.sale_date.strftime('%d/%m
+                            %H:%M') }}</td>
+                        <td
+                            class="px-6 py-4 whitespace-nowrap text-right text-sm font-bold {{ 'text-gray-400' if sale.is_gift else 'text-gray-800' }}">
                             ${{ "{:,.0f}".format(sale.price_at_sale) }}
                         </td>
+
                     </tr>
                     {% endfor %}
                 </tbody>
             </table>
+        </div>
+    </div>
+    <!-- Footer con Totales -->
+    <div class="bg-gray-50 px-6 py-4 border-t border-gray-200">
+        <div class="flex flex-col sm:flex-row justify-end items-center gap-6 text-right">
+
+            <!-- Total Contado -->
+            <div class="flex flex-col">
+                <span class="text-xs font-bold text-gray-400 uppercase">Contado</span>
+                <span class="text-lg font-bold text-green-600">
+                    ${{ "{:,.0f}".format(total_cash) }}
+                </span>
+            </div>
+
+            <!-- Barra divisora vertical (solo desktop) -->
+            <div class="hidden sm:block w-px h-8 bg-gray-300"></div>
+
+            <!-- Total Crédito -->
+            <div class="flex flex-col">
+                <span class="text-xs font-bold text-gray-400 uppercase">Crédito</span>
+                <span class="text-lg font-bold text-orange-500">
+                    ${{ "{:,.0f}".format(total_credit) }}
+                </span>
+            </div>
+
+            <!-- Barra divisora vertical (solo desktop) -->
+            <div class="hidden sm:block w-px h-8 bg-gray-300"></div>
+
+            <!-- Gran Total -->
+            <div class="flex flex-col bg-white px-4 py-2 rounded shadow-sm border border-gray-200">
+                <span class="text-xs font-bold text-gray-500 uppercase">Total Recaudado</span>
+                <span class="text-xl font-extrabold text-blue-700">
+                    ${{ "{:,.0f}".format(total_revenue) }}
+                </span>
+            </div>
+
         </div>
     </div>
 </div>

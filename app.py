@@ -1,30 +1,36 @@
 import os
 import json
+import io
+import datetime
+from functools import wraps
+import pandas as pd
+from fpdf import FPDF
 from flask import Flask, render_template, redirect, url_for, request, flash, send_file
 from flask_login import LoginManager, login_user, logout_user, login_required, current_user
 from flask_wtf.csrf import CSRFProtect
-from functools import wraps
-from models import db, User, SystemConfig, TicketRange, Sale
-import io # Para manejar archivos en memoria
-import pandas as pd # Para Excel
-from fpdf import FPDF # Para PDF
 
+# Importamos los modelos definidos en models.py
+from models import db, User, SystemConfig, TicketRange, Sale
+
+# --- CONFIGURACIÓN DE LA APP ---
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'clave_secreta_super_segura_navidad_2024'
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///navidad.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
+# Inicializar extensiones
 db.init_app(app)
 csrf = CSRFProtect(app)
 login_manager = LoginManager()
 login_manager.init_app(app)
 login_manager.login_view = 'login'
 
+# --- CARGADOR DE USUARIO ---
 @login_manager.user_loader
 def load_user(user_id):
     return User.query.get(int(user_id))
 
-# --- Decorador para rol de Admin ---
+# --- DECORADOR: SOLO ADMIN ---
 def admin_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
@@ -34,7 +40,10 @@ def admin_required(f):
         return f(*args, **kwargs)
     return decorated_function
 
-# --- Rutas de Autenticación ---
+# ==========================================
+# RUTAS DE AUTENTICACIÓN
+# ==========================================
+
 @app.route('/', methods=['GET', 'POST'])
 def login():
     if current_user.is_authenticated:
@@ -60,56 +69,123 @@ def logout():
     flash("Sesión cerrada correctamente", "success")
     return redirect(url_for('login'))
 
-# --- Rutas Principales ---
-# --- Actualización en Dashboard ---
+# ==========================================
+# DASHBOARD Y VENTAS (CORE)
+# ==========================================
+
 @app.route('/dashboard')
 @login_required
 def dashboard():
+    # 1. Configuración y Rangos
     config = SystemConfig.query.first()
     ranges = TicketRange.query.order_by(TicketRange.start_num).all()
     
-    all_sales_records = Sale.query.all() # Traer todo (Ventas y Regalos)
+    # 2. Obtener todas las ventas
+    all_sales_records = Sale.query.all()
     
-    # Separar listas
+    # 3. Separar Ventas Reales de Obsequios
     real_sales = [s for s in all_sales_records if not s.is_gift]
     gifts = [s for s in all_sales_records if s.is_gift]
     
-    # Contadores
     sold_count = len(real_sales)
     gift_count = len(gifts)
     
-    # Mapa visual: Guardamos el estado ('sale' o 'gift') para pintar colores distintos
+    # 4. Calcular Recaudo Desglosado (Contado vs Crédito)
+    revenue_cash = sum(s.price_at_sale for s in real_sales if s.payment_type == 'contado')
+    revenue_credit = sum(s.price_at_sale for s in real_sales if s.payment_type == 'credito')
+    total_revenue = revenue_cash + revenue_credit
+    
+    # 5. Construir Mapa Visual para el Frontend
     status_map = {}
     for s in real_sales:
         status_map[s.ticket_number] = {'name': s.family_name, 'type': 'sale'}
     for g in gifts:
         status_map[g.ticket_number] = {'name': g.family_name, 'type': 'gift'}
 
-    total_revenue = sum(s.price_at_sale for s in real_sales)
-    
+    # 6. Calcular Ocupación
     total_tickets = 0
     for r in ranges:
         total_tickets += (r.end_num - r.start_num + 1)
         
-    # El progreso visual (ocupación) incluye ventas + regalos
     occupied_count = sold_count + gift_count
     progress = 0
     if total_tickets > 0:
         progress = int((occupied_count / total_tickets) * 100)
 
-    # Pasamos 'gift_count' y 'status_map' actualizado
+    # 7. Renderizar
     return render_template('dashboard.html', 
                            ranges=ranges, 
                            status_map=status_map,
-                           all_sales=all_sales_records,
+                           all_sales=all_sales_records, # Para el modal de detalle
                            sold_count=sold_count,
-                           gift_count=gift_count, # Nuevo dato
+                           gift_count=gift_count,
                            total_revenue=total_revenue,
+                           revenue_cash=revenue_cash,
+                           revenue_credit=revenue_credit,
                            total_tickets=total_tickets,
                            progress=progress,
                            config=config)
 
-# --- NUEVA RUTA: Reversar Venta ---
+@app.route('/sale/process', methods=['POST'])
+@login_required
+def process_sale():
+    try:
+        # Recibir datos del formulario
+        tickets_json = request.form.get('tickets')
+        family_name = request.form.get('family_name')
+        sale_type = request.form.get('sale_type') # 'sale' o 'gift'
+        payment_type = request.form.get('payment_type', 'contado') # 'contado' o 'credito'
+        
+        if not tickets_json or not family_name:
+            flash("Datos incompletos", "error")
+            return redirect(url_for('dashboard'))
+
+        selected_tickets = json.loads(tickets_json)
+        config = SystemConfig.query.first()
+        
+        # Configurar variables según tipo de transacción
+        if sale_type == 'gift':
+            current_price = 0.0
+            is_gift_val = True
+            final_payment_type = 'cortesia'
+            action_verb = "obsequiaron"
+        else:
+            current_price = config.ticket_price
+            is_gift_val = False
+            final_payment_type = payment_type
+            action_verb = "vendieron"
+        
+        count_success = 0
+        for num in selected_tickets:
+            # Doble verificación: no vender si ya existe
+            existing = Sale.query.filter_by(ticket_number=int(num)).first()
+            if existing:
+                continue 
+            
+            new_sale = Sale(
+                ticket_number=int(num),
+                family_name=family_name,
+                price_at_sale=current_price,
+                sold_by=current_user.id,
+                is_gift=is_gift_val,
+                payment_type=final_payment_type
+            )
+            db.session.add(new_sale)
+            count_success += 1
+            
+        db.session.commit()
+        
+        if count_success > 0:
+            flash(f"Se {action_verb} {count_success} manillas correctamente.", "success")
+        else:
+            flash("No se pudieron procesar las manillas (tal vez ya estaban vendidas).", "warning")
+            
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Error crítico: {str(e)}", "error")
+        
+    return redirect(url_for('dashboard'))
+
 @app.route('/sale/reverse', methods=['POST'])
 @admin_required
 def reverse_sale():
@@ -121,7 +197,6 @@ def reverse_sale():
 
         tickets_to_reverse = json.loads(tickets_json)
         
-        # Eliminar las ventas correspondientes a esos números
         deleted_count = 0
         for num in tickets_to_reverse:
             sale = Sale.query.filter_by(ticket_number=int(num)).first()
@@ -132,9 +207,7 @@ def reverse_sale():
         db.session.commit()
         
         if deleted_count > 0:
-            flash(f"Se han reversado {deleted_count} ventas correctamente.", "success")
-        else:
-            flash("No se encontraron las ventas especificadas.", "warning")
+            flash(f"Se anularon {deleted_count} ventas correctamente.", "success")
             
     except Exception as e:
         db.session.rollback()
@@ -142,58 +215,183 @@ def reverse_sale():
         
     return redirect(url_for('dashboard'))
 
-# --- Actualización en Procesar Venta/Obsequio ---
-@app.route('/sale/process', methods=['POST'])
-@login_required
-def process_sale():
-    try:
-        tickets_json = request.form.get('tickets')
-        family_name = request.form.get('family_name')
-        sale_type = request.form.get('sale_type') # 'sale' o 'gift'
-        
-        if not tickets_json or not family_name:
-            flash("Datos incompletos", "error")
-            return redirect(url_for('dashboard'))
+# ==========================================
+# REPORTES Y EXPORTACIÓN
+# ==========================================
 
-        selected_tickets = json.loads(tickets_json)
-        config = SystemConfig.query.first()
+# --- RUTA DE VISTA DE REPORTES ---
+@app.route('/reports')
+@login_required
+def reports():
+    config = SystemConfig.query.first()
+    # Traemos todo el historial
+    sales_data = db.session.query(Sale, User).join(User, Sale.sold_by == User.id).order_by(Sale.sale_date.desc()).all()
+    
+    # CALCULAMOS LOS TOTALES PARA LA VISTA WEB
+    # Solo sumamos si NO es regalo (is_gift=False)
+    total_cash = sum(s.price_at_sale for s, u in sales_data if not s.is_gift and s.payment_type == 'contado')
+    total_credit = sum(s.price_at_sale for s, u in sales_data if not s.is_gift and s.payment_type == 'credito')
+    total_revenue = total_cash + total_credit
+
+    return render_template('reports.html', 
+                           sales=sales_data, 
+                           config=config,
+                           total_cash=total_cash,
+                           total_credit=total_credit,
+                           total_revenue=total_revenue)
+
+# --- RUTA DE EXPORTACIÓN (EXCEL / PDF) ---
+@app.route('/reports/export/<file_type>')
+@login_required
+def export_report(file_type):
+    config = SystemConfig.query.first()
+    event_name = config.event_name if config else "Evento"
+    mode = request.args.get('mode', 'all') 
+
+    # Consulta base
+    query = db.session.query(Sale, User).join(User, Sale.sold_by == User.id).order_by(Sale.ticket_number)
+    
+    filename_prefix = "General"
+    if mode == 'gifts':
+        query = query.filter(Sale.is_gift == True)
+        filename_prefix = "Obsequios"
+    elif mode == 'sales':
+        query = query.filter(Sale.is_gift == False)
+        filename_prefix = "Ventas"
+
+    sales_data = query.all()
+    
+    # --- CALCULAR TOTALES DE ESTA EXPORTACIÓN ---
+    # Importante: calculamos sobre los datos filtrados
+    sum_cash = 0
+    sum_credit = 0
+    
+    data = []
+    for sale, user in sales_data:
+        # Sumar solo si no es regalo
+        if not sale.is_gift:
+            if sale.payment_type == 'contado':
+                sum_cash += sale.price_at_sale
+            elif sale.payment_type == 'credito':
+                sum_credit += sale.price_at_sale
+
+        data.append({
+            "Tipo": "OBSEQUIO" if sale.is_gift else "VENTA",
+            "Pago": sale.payment_type.upper(),
+            "Boleta": sale.ticket_number,
+            "Familia/Cliente": sale.family_name,
+            "Vendedor": user.username,
+            "Fecha": sale.sale_date.strftime('%Y-%m-%d %H:%M'),
+            "Precio": sale.price_at_sale
+        })
+    
+    sum_total = sum_cash + sum_credit
+
+    # --- EXCEL ---
+    if file_type == 'excel':
+        df = pd.DataFrame(data)
         
-        # Determinar precio y flag
-        if sale_type == 'gift':
-            current_price = 0.0
-            is_gift_val = True
-            action_verb = "obsequiaron"
-        else:
-            current_price = config.ticket_price
-            is_gift_val = False
-            action_verb = "vendieron"
+        # Agregamos filas de totales al final del DataFrame
+        # Creamos una fila vacía para separar
+        empty_row = {k: '' for k in data[0].keys()} if data else {}
         
-        count_success = 0
-        for num in selected_tickets:
-            existing = Sale.query.filter_by(ticket_number=int(num)).first()
-            if existing:
-                continue 
+        # Filas de resumen
+        row_cash = empty_row.copy(); row_cash['Familia/Cliente'] = 'TOTAL CONTADO'; row_cash['Precio'] = sum_cash
+        row_credit = empty_row.copy(); row_credit['Familia/Cliente'] = 'TOTAL CREDITO'; row_credit['Precio'] = sum_credit
+        row_total = empty_row.copy(); row_total['Familia/Cliente'] = 'GRAN TOTAL'; row_total['Precio'] = sum_total
+        
+        # Añadir al DF (Método compatible con pandas modernos)
+        summary_df = pd.DataFrame([empty_row, row_cash, row_credit, row_total])
+        df = pd.concat([df, summary_df], ignore_index=True)
+
+        output = io.BytesIO()
+        sheet_title = event_name[:30]
+        with pd.ExcelWriter(output, engine='openpyxl') as writer:
+            df.to_excel(writer, index=False, sheet_name=sheet_title)
+        
+        output.seek(0)
+        return send_file(output, download_name=f"{filename_prefix}_{event_name}.xlsx", as_attachment=True)
+
+    # --- PDF ---
+    elif file_type == 'pdf':
+        pdf = FPDF()
+        pdf.add_page()
+        pdf.set_font("Arial", size=10)
+        
+        # Título
+        title_text = f"Reporte {filename_prefix} - {event_name}"
+        try:
+            safe_title = title_text.encode('latin-1', 'replace').decode('latin-1')
+        except:
+            safe_title = "Reporte de Ventas"
             
-            new_sale = Sale(
-                ticket_number=int(num),
-                family_name=family_name,
-                price_at_sale=current_price,
-                sold_by=current_user.id,
-                is_gift=is_gift_val # Guardamos el flag
-            )
-            db.session.add(new_sale)
-            count_success += 1
-            
-        db.session.commit()
+        pdf.cell(0, 10, txt=safe_title, ln=True, align='C')
+        pdf.ln(5)
         
-        if count_success > 0:
-            flash(f"Se {action_verb} {count_success} manillas a {family_name}", "success")
-            
-    except Exception as e:
-        db.session.rollback()
-        flash(f"Error: {str(e)}", "error")
+        # Header Tabla
+        pdf.set_fill_color(200, 220, 255)
+        pdf.set_font("Arial", 'B', 9)
+        pdf.cell(20, 8, "Tipo", 1, 0, 'C', 1)
+        pdf.cell(20, 8, "Pago", 1, 0, 'C', 1)
+        pdf.cell(15, 8, "#", 1, 0, 'C', 1)
+        pdf.cell(60, 8, "Familia", 1, 0, 'C', 1)
+        pdf.cell(25, 8, "Vendedor", 1, 0, 'C', 1)
+        pdf.cell(25, 8, "Fecha", 1, 0, 'C', 1)
+        pdf.cell(25, 8, "Precio", 1, 1, 'C', 1)
         
-    return redirect(url_for('dashboard'))
+        pdf.set_font("Arial", size=9)
+        
+        for row in data:
+            tipo = row['Tipo']
+            pdf.set_text_color(200, 0, 0) if tipo == "OBSEQUIO" else pdf.set_text_color(0, 0, 0)
+            
+            pdf.cell(20, 8, tipo, 1)
+            pdf.cell(20, 8, row['Pago'], 1)
+            pdf.cell(15, 8, str(row['Boleta']), 1)
+            
+            pdf.set_text_color(0, 0, 0)
+            
+            fam = str(row['Familia/Cliente'])[:28].encode('latin-1', 'replace').decode('latin-1')
+            vend = str(row['Vendedor'])[:12].encode('latin-1', 'replace').decode('latin-1')
+            
+            pdf.cell(60, 8, fam, 1)
+            pdf.cell(25, 8, vend, 1)
+            pdf.cell(25, 8, row['Fecha'][:10], 1)
+            pdf.cell(25, 8, f"${row['Precio']:,.0f}", 1, 1, 'R')
+
+        # --- BLOQUE DE TOTALES PDF ---
+        pdf.ln(10) # Salto de línea
+        
+        # Cuadro de resumen a la derecha
+        # Margen izquierdo grande para empujar a la derecha (110)
+        pdf.set_x(110)
+        pdf.set_font("Arial", '', 10)
+        pdf.cell(50, 8, "Total Contado:", 1, 0, 'R')
+        pdf.set_font("Arial", 'B', 10)
+        pdf.cell(30, 8, f"${sum_cash:,.0f}", 1, 1, 'R')
+        
+        pdf.ln(8)
+        pdf.set_x(110)
+        pdf.set_font("Arial", '', 10)
+        pdf.cell(50, 8, "Total Credito:", 1, 0, 'R')
+        pdf.set_font("Arial", 'B', 10)
+        pdf.cell(30, 8, f"${sum_credit:,.0f}", 1, 1, 'R')
+        
+        pdf.ln(8)
+        pdf.set_x(110)
+        pdf.set_fill_color(230, 230, 230) # Gris claro
+        pdf.set_font("Arial", 'B', 11)
+        pdf.cell(50, 10, "GRAN TOTAL:", 1, 0, 'R', 1)
+        pdf.cell(30, 10, f"${sum_total:,.0f}", 1, 1, 'R', 1)
+
+        response = io.BytesIO(pdf.output(dest='S').encode('latin-1'))
+        return send_file(response, download_name=f"{filename_prefix}_{event_name}.pdf", mimetype='application/pdf')
+
+    return redirect(url_for('reports'))
+
+# ==========================================
+# GESTIÓN DE USUARIOS Y CONFIGURACIÓN
+# ==========================================
 
 @app.route('/settings')
 @admin_required
@@ -221,7 +419,7 @@ def add_range():
     if start >= end:
         flash("El número inicial debe ser menor al final", "error")
     else:
-        # Verificar superposición simple (opcional pero recomendado)
+        # Verificar superposición simple
         overlap = TicketRange.query.filter(
             (TicketRange.start_num <= end) & (TicketRange.end_num >= start)
         ).first()
@@ -246,7 +444,6 @@ def delete_range(range_id):
         flash("Rango eliminado", "success")
     return redirect(url_for('settings'))
 
-# --- Gestión de Usuarios (CRUD) ---
 @app.route('/users')
 @admin_required
 def manage_users():
@@ -291,141 +488,48 @@ def change_password():
     new_password = request.form.get('new_password')
     confirm_password = request.form.get('confirm_password')
 
-    # 1. Validar que la contraseña actual sea correcta
     if not current_user.check_password(current_password):
         flash("La contraseña actual es incorrecta.", "error")
         return redirect(url_for('manage_users'))
 
-    # 2. Validar que la nueva contraseña coincida con la confirmación
     if new_password != confirm_password:
         flash("Las nuevas contraseñas no coinciden.", "error")
         return redirect(url_for('manage_users'))
 
-    # 3. Validar longitud mínima (seguridad básica)
     if len(new_password) < 4:
         flash("La nueva contraseña es muy corta.", "error")
         return redirect(url_for('manage_users'))
 
-    # 4. Actualizar contraseña
     current_user.set_password(new_password)
     db.session.commit()
     
     flash("Tu contraseña ha sido actualizada exitosamente.", "success")
     return redirect(url_for('manage_users'))
 
-# --- Inicialización ---
+# ==========================================
+# INICIALIZACIÓN
+# ==========================================
+
 def init_db():
     with app.app_context():
         db.create_all()
+        # Admin Default
         if not User.query.filter_by(username='admin').first():
             admin = User(username='admin', role='admin')
             admin.set_password('admin123')
             db.session.add(admin)
-            
+        
+        # Config Default
         if not SystemConfig.query.first():
             config = SystemConfig()
             db.session.add(config)
             
         db.session.commit()
-# --- MÓDULO DE REPORTES (Actualizado) ---
-
-# --- Actualización Reportes (Lógica de filtrado) ---
-@app.route('/reports')
-@login_required
-def reports():
-    config = SystemConfig.query.first()
-    # Traemos todo y en el template filtramos tabs
-    sales_data = db.session.query(Sale, User).join(User, Sale.sold_by == User.id).order_by(Sale.sale_date.desc()).all()
-    return render_template('reports.html', sales=sales_data, config=config)
-
-# --- Actualización Exportar (Separar excel/pdf por tipo?) ---
-# Para simplificar, exportaremos TODO pero añadiremos una columna "Tipo" (Venta/Obsequio)
-@app.route('/reports/export/<file_type>')
-@login_required
-def export_report(file_type):
-    config = SystemConfig.query.first()
-    event_name = config.event_name if config else "Evento"
-    
-    # Filtro opcional por URL ?mode=gifts
-    mode = request.args.get('mode', 'all') 
-
-    query = db.session.query(Sale, User).join(User, Sale.sold_by == User.id).order_by(Sale.ticket_number)
-    
-    if mode == 'gifts':
-        query = query.filter(Sale.is_gift == True)
-        filename_prefix = "Obsequios"
-    elif mode == 'sales':
-        query = query.filter(Sale.is_gift == False)
-        filename_prefix = "Ventas"
-    else:
-        filename_prefix = "General"
-
-    sales_data = query.all()
-    
-    data = []
-    for sale, user in sales_data:
-        data.append({
-            "Tipo": "OBSEQUIO" if sale.is_gift else "VENTA",
-            "Boleta": sale.ticket_number,
-            "Familia/Cliente": sale.family_name,
-            "Vendedor": user.username,
-            "Fecha": sale.sale_date.strftime('%Y-%m-%d %H:%M'),
-            "Precio": sale.price_at_sale
-        })
-
-    if file_type == 'excel':
-        df = pd.DataFrame(data)
-        output = io.BytesIO()
-        with pd.ExcelWriter(output, engine='openpyxl') as writer:
-            df.to_excel(writer, index=False)
-        output.seek(0)
-        return send_file(output, download_name=f"{filename_prefix}_{event_name}.xlsx", as_attachment=True)
-
-    elif file_type == 'pdf':
-        pdf = FPDF()
-        pdf.add_page()
-        pdf.set_font("Arial", size=10)
-        
-        pdf.cell(0, 10, txt=f"Reporte {filename_prefix} - {event_name}", ln=True, align='C')
-        pdf.ln(5)
-        
-        # Header
-        pdf.set_fill_color(200, 220, 255)
-        pdf.cell(25, 8, "Tipo", 1, 0, 'C', 1)
-        pdf.cell(15, 8, "#", 1, 0, 'C', 1)
-        pdf.cell(60, 8, "Familia", 1, 0, 'C', 1)
-        pdf.cell(30, 8, "Vendedor", 1, 0, 'C', 1)
-        pdf.cell(30, 8, "Precio", 1, 1, 'C', 1)
-        
-        total = 0
-        for row in data:
-            tipo = row['Tipo']
-            # Colores para tipo
-            pdf.set_text_color(200, 0, 0) if tipo == "OBSEQUIO" else pdf.set_text_color(0, 0, 0)
-            
-            pdf.cell(25, 8, tipo, 1)
-            pdf.cell(15, 8, str(row['Boleta']), 1)
-            
-            pdf.set_text_color(0, 0, 0) # Reset color
-            
-            # Sanitizar
-            fam = str(row['Familia/Cliente'])[:25].encode('latin-1', 'replace').decode('latin-1')
-            pdf.cell(60, 8, fam, 1)
-            pdf.cell(30, 8, str(row['Vendedor']), 1)
-            pdf.cell(30, 8, f"${row['Precio']:,.0f}", 1, 1, 'R')
-            total += row['Precio']
-
-        pdf.ln(5)
-        pdf.set_font("Arial", 'B', 10)
-        pdf.cell(160, 8, "TOTAL DINERO RECAUDADO:", 0, 0, 'R')
-        pdf.cell(30, 8, f"${total:,.0f}", 0, 1, 'R')
-
-        response = io.BytesIO(pdf.output(dest='S').encode('latin-1'))
-        return send_file(response, download_name=f"{filename_prefix}_{event_name}.pdf", mimetype='application/pdf')
-
-    return redirect(url_for('reports'))
 
 if __name__ == '__main__':
     if not os.path.exists('instance/navidad.db'):
+        print("Creando base de datos inicial...")
         init_db()
-    app.run(host='0.0.0.0', port=5000)
+        
+    print("Iniciando Sistema de Show Navidad...")
+    app.run(host='0.0.0.0', port=5000, debug=True)

@@ -40,3 +40,6 @@ class Sale(db.Model):
     price_at_sale = db.Column(db.Float, nullable=False) # Precio al momento de venta
     # NUEVO CAMPO: Identifica si es regalo (True) o venta (False)
     is_gift = db.Column(db.Boolean, default=False)
+    # NUEVO CAMPO (Debe coincidir con lo que hicimos en el script)
+    payment_type = db.Column(db.String(20), default='contado') # 'contado' o 'credito'
+    
